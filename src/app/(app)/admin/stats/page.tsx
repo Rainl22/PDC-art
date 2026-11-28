@@ -3,7 +3,7 @@ import { requireAdmin } from '@/lib/auth/requireAdmin'
 
 type Row = Record<string, string | number>
 type Stats = {
-  days: number; visitors: number; returning: number; pageviews: number
+  days: number; visitors: number; returning: number; pageviews: number; hidden: number; hide_bots: boolean
   by_day: { day: string; visitors: number }[]
   by_source: { source: string; visitors: number; explored: number; tours: number; favourites: number; installs: number }[]
   by_country: { country: string; visitors: number }[]
@@ -63,7 +63,7 @@ const pageLabel = (p: string) => PAGE_LABEL[p] ?? p
 const pct = (n: number, of: number) => (of > 0 ? `${Math.round((n / of) * 100)}%` : '–')
 
 /** What a group of new visitors did after the landing page. Everyone lands there, so it starts from the next step. */
-function Journey({ f, days }: { f: Flow; days: number }) {
+function Journey({ f, days, bots }: { f: Flow; days: number; bots: string }) {
   const st = f.steps
   const steps: [string, number][] = [
     ['Opened the gallery or map', st.gallery_or_map],
@@ -78,7 +78,7 @@ function Journey({ f, days }: { f: Flow; days: number }) {
       <Card title="Where they went after the landing page" note={`New visitors in this period${f.source ? ` who first arrived from “${f.source}”` : ''}. Each step counts visitors, not clicks.`}>
         <div className="flex flex-wrap gap-2 mb-3">
           {[{ s: null as string | null, label: 'All', n: f.sources.reduce((a, r) => a + Number(r.visitors), 0) }, ...f.sources.map(r => ({ s: r.source, label: SOURCE_LABEL[r.source] ?? r.source, n: r.visitors }))].map(c => (
-            <Link key={c.s ?? 'all'} href={`/admin/stats?days=${days}${c.s ? `&source=${encodeURIComponent(c.s)}` : ''}`}
+            <Link key={c.s ?? 'all'} href={`/admin/stats?days=${days}${c.s ? `&source=${encodeURIComponent(c.s)}` : ''}${bots}`}
               className={`px-3 py-1 rounded-full text-13 font-semibold ${c.s === f.source ? 'bg-ink text-surface' : 'bg-groove text-ink-2'}`}>{c.label} · {c.n}</Link>
           ))}
         </div>
@@ -113,14 +113,16 @@ function Journey({ f, days }: { f: Flow; days: number }) {
   )
 }
 
-export default async function StatsPage({ searchParams }: { searchParams: { days?: string; source?: string } }) {
+export default async function StatsPage({ searchParams }: { searchParams: { days?: string; source?: string; bots?: string } }) {
   const { supabase } = await requireAdmin()
   const days = [1, 7, 30].includes(Number(searchParams.days)) ? Number(searchParams.days) : 7
   const source = /^[a-z0-9._-]{1,60}$/.test(searchParams.source ?? '') ? searchParams.source! : null
+  const hideBots = searchParams.bots !== 'show'
   const [{ data, error }, { data: flowData }] = await Promise.all([
-    supabase.rpc('stats_summary', { p_days: days }),
-    supabase.rpc('stats_flow', { p_days: days, p_source: source }),
+    supabase.rpc('stats_summary', { p_days: days, p_hide_bots: hideBots }),
+    supabase.rpc('stats_flow', { p_days: days, p_source: source, p_hide_bots: hideBots }),
   ])
+  const keep = `${source ? `&source=${encodeURIComponent(source)}` : ''}${hideBots ? '' : '&bots=show'}`
   const s = data as Stats | null
   const flow = flowData as Flow | null
 
@@ -129,7 +131,7 @@ export default async function StatsPage({ searchParams }: { searchParams: { days
       <div className="flex items-center gap-2">
         <h1 className="font-bold text-16 flex-1">Visitors</h1>
         {RANGES.map(r => (
-          <Link key={r.d} href={`/admin/stats?days=${r.d}${source ? `&source=${encodeURIComponent(source)}` : ''}`} className={`px-3 py-1 rounded-full text-13 font-semibold ${r.d === days ? 'bg-ink text-surface' : 'bg-groove text-ink-2'}`}>{r.label}</Link>
+          <Link key={r.d} href={`/admin/stats?days=${r.d}${keep}`} className={`px-3 py-1 rounded-full text-13 font-semibold ${r.d === days ? 'bg-ink text-surface' : 'bg-groove text-ink-2'}`}>{r.label}</Link>
         ))}
       </div>
 
@@ -141,6 +143,14 @@ export default async function StatsPage({ searchParams }: { searchParams: { days
         </Card>
       ) : (
         <>
+          {(s.hidden > 0 || !s.hide_bots) && (
+            <p className="bg-surface rounded-sheet px-4 py-3 text-13 text-ink-2">
+              {s.hide_bots
+                ? <>Hiding <b>{s.hidden}</b> likely link-scanner visits (a burst of one-page visits within seconds, e.g. Facebook checking a new post). </>
+                : <>Showing everything, including likely link-scanner visits. </>}
+              <Link href={`/admin/stats?days=${days}${source ? `&source=${encodeURIComponent(source)}` : ''}${s.hide_bots ? '&bots=show' : ''}`} className="underline font-semibold">{s.hide_bots ? 'Show them' : 'Hide them'}</Link>
+            </p>
+          )}
           <div className="grid grid-cols-3 gap-3">
             {[{ n: s.visitors, l: 'Visitors' }, { n: s.returning, l: 'Came back' }, { n: s.pageviews, l: 'Page views' }].map(k => (
               <div key={k.l} className="bg-surface rounded-sheet p-4"><p className="font-bold text-28 leading-none">{k.n}</p><p className="text-13 text-ink-2 mt-1">{k.l}</p></div>
@@ -163,7 +173,7 @@ export default async function StatsPage({ searchParams }: { searchParams: { days
             </div>
           </Card>
 
-          {flow && <Journey f={flow} days={days} />}
+          {flow && <Journey f={flow} days={days} bots={hideBots ? '' : '&bots=show'} />}
 
           <Card title="What they did" note="Visitors who did each action (a visitor is one device).">
             <Bars rows={s.actions as unknown as Row[]} label={r => ACTION_LABEL[r.name as string] ?? String(r.name)} value="visitors" max={s.visitors} />
