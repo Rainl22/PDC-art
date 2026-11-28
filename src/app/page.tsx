@@ -30,7 +30,7 @@ const COPY = {
     cta: 'Explore the map', how: 'See how it works', noSignup: 'No sign-up', howShort: 'How it works',
     credit: 'Senkoe', verified: 'Verified location', addNew: 'Add new murals',
     nMurals: 'murals', nArtists: 'artists', free: 'Free, no ads',
-    installBtn: 'Install the app', installIos: 'On iPhone: tap Share, then Add to Home Screen.',
+    installBtn: 'Install the app', installIos: 'On iPhone: tap Share, then Add to Home Screen.', installInApp: 'To install the app, open this page in Chrome or Safari (⋯ menu, then “Open in browser”).',
     qr: 'Open on your phone',
     featEyebrow: 'What it does', featH2: 'Everything you need to see the city’s walls.',
     f1h: 'Explore', f1p: 'Browse murals in a photo gallery or on a map. Sort by what’s nearest to you, newest, or most liked.',
@@ -54,7 +54,7 @@ const COPY = {
     cta: 'Explorar el mapa', how: 'Cómo funciona', noSignup: 'Sin registro', howShort: 'Cómo funciona',
     credit: 'Senkoe', verified: 'Ubicación verificada', addNew: 'Agrega murales nuevos',
     nMurals: 'murales', nArtists: 'artistas', free: 'Gratis, sin anuncios',
-    installBtn: 'Instalar la app', installIos: 'En iPhone: toca Compartir y luego Añadir a pantalla de inicio.',
+    installBtn: 'Instalar la app', installIos: 'En iPhone: toca Compartir y luego Añadir a pantalla de inicio.', installInApp: 'Para instalar la app, abre esta página en Chrome o Safari (menú ⋯ y “Abrir en el navegador”).',
     qr: 'Ábrela en tu teléfono',
     featEyebrow: 'Qué hace', featH2: 'Todo lo que necesitas para ver los muros de la ciudad.',
     f1h: 'Explora', f1p: 'Mira los murales en una galería de fotos o en un mapa. Ordénalos por cercanía, novedad o los que más gustan.',
@@ -159,7 +159,7 @@ export default async function Landing() {
           <li><b>{c.free.split(',')[0]}</b>{c.free.split(',')[1]?.trim()}</li>
         </ul>
       )}
-      <InstallHint labels={{ button: c.installBtn, ios: c.installIos }} />
+      <InstallHint labels={{ button: c.installBtn, ios: c.installIos, inApp: c.installInApp }} />
     </div>
     <div className="collage" aria-label="Murals from Playa del Carmen">
       <div className="p p1"><img src="/site/the-gym-mural.jpg" alt="Jaguar mural in orange, red and blue" width="675" height="900" /><span className="credit">Senkoe</span></div>

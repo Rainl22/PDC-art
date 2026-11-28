@@ -7,6 +7,7 @@ export type EventName =
   | 'how_it_works_click'  // landing: "See how it works"
   | 'install_click'       // landing or side menu: tapped "Install the app"
   | 'app_installed'       // browser confirmed the install
+  | 'app_opened'          // site opened as an installed app (once per session). Also catches iPhone "Add to Home Screen"
   | 'tour_started'        // first stop added to an empty tour
   | 'favourite_saved'     // heart tapped on (not off)
   | 'map_pin_tapped'      // a mural pin/card opened on the map (path = that mural's page)
@@ -21,7 +22,9 @@ const SHORT_LINKS: Record<string, string> = { '/wa': 'whatsapp', '/ig': 'instagr
 
 function enabled(): boolean {
   if (typeof window === 'undefined' || process.env.NODE_ENV !== 'production') return false
-  if (location.pathname.startsWith('/admin')) return false
+  // Opening any admin page marks this browser/app as the team's own, so it stays out of the numbers from then on.
+  // (An installed iPhone app has its own storage, separate from Safari, so /?notrack=1 in Safari doesn't reach it.)
+  if (location.pathname.startsWith('/admin')) { try { localStorage.setItem(OFF_KEY, '1') } catch { /* ignore */ } return false }
   try { return localStorage.getItem(OFF_KEY) !== '1' } catch { return true }
 }
 
@@ -82,6 +85,16 @@ function send(name: EventName, path?: string): void {
 }
 
 export function trackPageView(): void { send('page_view') }
+
+/** Once per session, when the site is running as an installed app (home-screen icon) rather than in a browser tab. */
+export function trackAppOpen(): void {
+  try {
+    const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
+    if (!standalone || sessionStorage.getItem('pdc.opened')) return
+    sessionStorage.setItem('pdc.opened', '1')
+    send('app_opened')
+  } catch { /* ignore */ }
+}
 
 /** `path` says which mural an action was about, e.g. `/gallery/some-slug`; it defaults to the current page.
  *  Fire-and-forget. Never throws, so analytics can't break the app (blocked scripts, private mode, SSR).
