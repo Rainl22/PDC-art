@@ -40,9 +40,9 @@ export function LocationPicker({ coords, source, onChange }: Props) {
     )
   }
 
-  async function resolveLink() {
+  async function resolveLink(raw?: string) {
     setError(null)
-    const text = link.trim()
+    const text = (raw ?? link).trim()
     if (!text) return
     const local = parseMapCoords(text)
     if (local) { onChange(local, 'link'); setLink(''); setShowLink(false); return }
@@ -95,8 +95,13 @@ export function LocationPicker({ coords, source, onChange }: Props) {
               <div className="flex gap-2">
                 <input className={field} inputMode="url" placeholder={t('locpick.linkPh')}
                   value={link} onChange={e => setLink(e.target.value)}
+                  onPaste={e => {
+                    // a pasted link becomes the pin straight away (no separate "Get pin" tap to forget)
+                    const text = e.clipboardData.getData('text').trim()
+                    if (/^https?:\/\//i.test(text)) { e.preventDefault(); setLink(text); resolveLink(text) }
+                  }}
                   onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); resolveLink() } }} />
-                <button type="button" onClick={resolveLink} disabled={!link.trim() || busy !== null}
+                <button type="button" onClick={() => resolveLink()}disabled={!link.trim() || busy !== null}
                   className="shrink-0 rounded-full bg-sea text-on-dark px-4 text-13 font-semibold disabled:opacity-40">
                   {busy === 'link' ? <Loader2 size={13} className="animate-spin" /> : t('locpick.getPin')}
                 </button>

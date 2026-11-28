@@ -13,6 +13,7 @@ import { slugify } from '@/lib/slug'
 import { enrichAndSaveArtists, parseArtistLine } from '@/lib/artistDirectory'
 import { errMsg } from '@/lib/errors'
 import { ArtistField } from './ArtistField'
+import { parseMapCoords } from '@/lib/geo'
 import { LocationPicker, type LocationSource } from './LocationPicker'
 import type { Coordinates } from '@/types/mural'
 
@@ -103,6 +104,17 @@ export function SubmitForm({ existing, mode }: { existing?: { slug: string; titl
     setLoading(true)
     setError(null)
     try {
+      // A map link pasted into the street field (instead of the pin box) still becomes the pin.
+      let pc = coords, psrc = source, ploc = location
+      if (!pc && /^https?:\/\//i.test(location.trim())) {
+        let found = parseMapCoords(location.trim())
+        if (!found) {
+          const res = await fetch('/api/resolve-map-link', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: location.trim() }) })
+          const data = await res.json().catch(() => null)
+          if (res.ok && data?.coordinates) found = data.coordinates
+        }
+        if (found) { pc = found; psrc = 'link'; ploc = '' }
+      }
       const supabase = createClient()
       const paths: string[] = []
       for (const f of files) {
@@ -115,7 +127,7 @@ export function SubmitForm({ existing, mode }: { existing?: { slug: string; titl
       }
       // A new mural submitted by a signed-in admin is published straight away (no review queue).
       if (isAdmin && !existing) {
-        const base = slugify(title || location) || 'mural'
+        const base = slugify(title || ploc) || 'mural'
         let slug = base
         for (let i = 2; i < 20; i++) {
           const { data } = await supabase.from('murals').select('id').eq('slug', slug).maybeSingle()
@@ -125,13 +137,13 @@ export function SubmitForm({ existing, mode }: { existing?: { slug: string; titl
         const names = artist.split(',').map(n => n.trim()).filter(Boolean).map(n => parseArtistLine(n)!)
         const artists = names.length ? await enrichAndSaveArtists(names) : []
         const urls = paths.map(p => supabase.storage.from('submissions').getPublicUrl(p).data.publicUrl)
-        const gps = !!coords && (source === 'device' || source === 'photo')   // GPS from the device or the photo = proof of location
+        const gps = !!pc && (psrc === 'device' || psrc === 'photo')   // GPS from the device or the photo = proof of location
         const { error: insErr } = await supabase.from('murals').insert({
           slug, title: title.trim() || 'Untitled',
           artist: artists.length ? artists.map(a => a.name).join(', ') : null,
           artists: artists.length ? artists : null, artist_verified: artists.length > 0,
-          location_description: location.trim() || (coords ? `Pinned location (${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)})` : 'Unknown'),
-          coordinates: coords, confidence: gps ? 'verified' : 'unverified', precision: coords ? 'landmark' : null,
+          location_description: ploc.trim() || (pc ? `Pinned location (${pc.lat.toFixed(5)}, ${pc.lng.toFixed(5)})` : 'Unknown'),
+          coordinates: pc, confidence: gps ? 'verified' : 'unverified', precision: pc ? 'landmark' : null,
           photos: urls, cover_photo: urls[0] ?? null, notes: notes.trim() || null,
         })
         if (insErr) throw insErr
@@ -144,9 +156,9 @@ export function SubmitForm({ existing, mode }: { existing?: { slug: string; titl
         // repainted: the name can change (optional); the old name stays with the old photos
         title: updateMode ? (newName.trim() || existing!.title) : photosMode ? (photoKind === 'photos_repainted' && newName.trim() ? newName.trim() : existing!.title) : verifyMode ? existing!.title : title.trim() || null,
         artist: updateMode ? artist.trim() || null : photosMode || verifyMode ? null : artist.trim() || null,
-        location_description: photosMode || updateMode ? `Photo update for existing mural: ${existing!.slug}` : verifyMode ? `Location verification for existing mural: ${existing!.slug}` : location.trim() || (coords ? `Pinned location (${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)})` : ''),
-        coordinates: coords,
-        location_source: coords ? source : !photosMode && !verifyMode && !updateMode && location.trim() ? 'manual' : null,
+        location_description: photosMode || updateMode ? `Photo update for existing mural: ${existing!.slug}` : verifyMode ? `Location verification for existing mural: ${existing!.slug}` : ploc.trim() || (pc ? `Pinned location (${pc.lat.toFixed(5)}, ${pc.lng.toFixed(5)})` : ''),
+        coordinates: pc,
+        location_source: pc ? psrc : !photosMode && !verifyMode && !updateMode && ploc.trim() ? 'manual' : null,
         notes: [verifyMode ? `Location verification for existing mural: ${existing!.slug}` : existing && !photosMode && !updateMode ? `Location suggestion for existing mural: ${existing.slug}` : '', notes.trim()].filter(Boolean).join('\n') || null,
         photo_paths: paths,
       })
