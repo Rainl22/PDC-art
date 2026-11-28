@@ -22,7 +22,9 @@ const SHORT_LINKS: Record<string, string> = { '/wa': 'whatsapp', '/ig': 'instagr
 
 function enabled(): boolean {
   if (typeof window === 'undefined' || process.env.NODE_ENV !== 'production') return false
-  if (location.pathname.startsWith('/admin')) return false
+  // Opening any admin page marks this browser/app as the team's own, so it stays out of the numbers from then on.
+  // (An installed iPhone app has its own storage, separate from Safari, so /?notrack=1 in Safari doesn't reach it.)
+  if (location.pathname.startsWith('/admin')) { try { localStorage.setItem(OFF_KEY, '1') } catch { /* ignore */ } return false }
   try { return localStorage.getItem(OFF_KEY) !== '1' } catch { return true }
 }
 
